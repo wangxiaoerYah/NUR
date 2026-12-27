@@ -101,7 +101,6 @@ let
       root = fleet.src;
       meta = hostLib.hostsMeta;
       names = builtins.attrNames meta;
-      keys = builtins.fromJSON (builtins.readFile (root + "/secrets/keys.json"));
       rulesFile =
         if builtins.pathExists (root + "/secrets/agenix-rules.nix") then
           root + "/secrets/agenix-rules.nix"
@@ -112,14 +111,13 @@ let
       validName = n: builtins.match "[a-z0-9]?([a-z0-9-]*[a-z0-9])?" n != null;
       badNames = builtins.filter (n: !validName n) names;
 
-      hasPub = n: lib.hasPrefix "ssh-" (meta.${n}."SSH-ED25519" or "");
-      expectKeys = lib.listToAttrs (map (n: lib.nameValuePair n meta.${n}."SSH-ED25519") (builtins.filter hasPub names));
-      keyFaults =
-        (map (n: "keys.json 缺 ${n}") (lib.filter (n: !keys ? ${n}) (builtins.attrNames expectKeys)))
-        ++ (map (n: "keys.json 里 ${n} 与 meta.nix 的 SSH-ED25519 不一致") (
-          builtins.filter (n: keys ? ${n} && keys.${n} != expectKeys.${n}) (builtins.attrNames keys)
-        ))
-        ++ (map (k: "keys.json 多一条 ${k} (没有这台主机)") (lib.filter (k: !expectKeys ? ${k}) (builtins.attrNames keys)));
+      ageFaults = map (
+        n:
+        let
+          pub = meta.${n}.AGE_PUB or "";
+        in
+        if lib.hasPrefix "age1pq1" pub then null else "主机 ${n}: meta.nix 缺少有效的 AGE_PUB (应为 age1pq1...)"
+      ) names;
 
       vnetHosts = lib.filter (n: lib.elem "vnet" (meta.${n}.TAG or [ ])) names;
       ruleOf = h: "wg_${h}.age";
@@ -141,7 +139,7 @@ let
         ));
     in
     builtins.filter (x: x != null) (
-      (map (n: "主机目录名 ${n} 不是合法 hostname (只允许小写字母 / 数字 / 连字符)") badNames) ++ keyFaults ++ wgFaults
+      (map (n: "主机目录名 ${n} 不是合法 hostname (只允许小写字母 / 数字 / 连字符)") badNames) ++ ageFaults ++ wgFaults
     );
 
   scenarios = {
@@ -506,7 +504,7 @@ ${lib.concatStringsSep "\n" storePathFaults}"
           if inventoryFaults == [ ] then
             true
           else
-            throw "机群清单不一致 (主机名 / keys.json / wg 密钥):
+            throw "机群清单不一致 (主机名 / AGE_PUB / wg 密钥):
 ${lib.concatStringsSep "
 " inventoryFaults}"
         )

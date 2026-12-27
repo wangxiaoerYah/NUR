@@ -1,4 +1,4 @@
-# 数据目录约定: assets/ 顶层只放白名单子目录且不许散落文件; secrets/ 只放 age 机密 / nix 规则 / 两个固定文件名
+# 数据目录约定: assets/ 顶层只放白名单子目录且不许散落文件; secrets/ 只放 age 机密 / nix 规则 / Justfile
 { root }:
 let
   assetsDir = root + "/assets";
@@ -18,19 +18,11 @@ let
     else
       [ ];
   okSecret =
-    n:
-    builtins.match ".*\\.age" n != null
-    || builtins.match ".*\\.nix" n != null
-    || builtins.elem n [
-      "Justfile"
-      "keys.json"
-    ];
+    n: builtins.match ".*\\.age" n != null || builtins.match ".*\\.nix" n != null || builtins.elem n [ "Justfile" ];
 in
 map (n: "assets/ 顶层多出 ${n} (允许: ${builtins.concatStringsSep " / " allowedAssets}): ${assetsDir}/${n}") (
   builtins.filter (n: !(builtins.elem n allowedAssets) || assetEntries.${n} != "directory") (
     builtins.attrNames assetEntries
   )
 )
-++ map (n: "secrets/ 里有未登记的条目 ${n} (只允许 *.age / *.nix / Justfile / keys.json)") (
-  builtins.filter (n: !okSecret n) secretFiles
-)
+++ map (n: "secrets/ 里有未登记的条目 ${n} (只允许 *.age / *.nix / Justfile)") (builtins.filter (n: !okSecret n) secretFiles)
